@@ -44,6 +44,103 @@ HomeWidget.updateWidget(
 );
 ```
 
+## HarmonyOS / OHOS Setup
+
+This package also supports HarmonyOS (OpenHarmony) service widgets (`FormExtensionAbility`).
+
+### Platform Support on OHOS
+
+| API | OHOS Behavior |
+|---|---|
+| `saveWidgetData` / `getWidgetData` | Persists `Boolean`, `Number`, `String` in `@ohos.data.preferences` (`home_widget_data`), with cross-process cache reload on reads. |
+| `updateWidget` | Pushes all stored key-value pairs via `formProvider.updateForm` to every `formId` recorded in Preferences (`formIds`). Sandbox image paths (e.g. from `saveImage` / `renderFlutterWidget`) are opened as file descriptors in `formImages` for `Image('memory://<key>')`. |
+| `initiallyLaunchedFromHomeWidget` / `widgetClicked` | Delivered through `PendingDeepLinkBridge` (wired from `EntryAbility`) with fallback to Preferences key `homeWidgetLastUrl`. |
+| `getInstalledWidgets` | Returns installed widget entries from Preferences (`formIds`), exposed via `HomeWidgetInfo.configuration['formId']`. |
+| `setAppGroupId` | No-op returning `true` (app and `FormExtensionAbility` share the same sandbox). |
+| `isRequestPinWidgetSupported` / `requestPinWidget` | Returns `false` / `null` (no-op). |
+| `updateWidgetPreview` / `scheduleWidgetUpdates` / `cancelScheduledWidgetUpdates` / `canScheduleExactWidgetUpdates` | Returns `false` (use `form_config.json` `updateDuration` / `scheduledUpdateTime` or `formProvider.setFormNextRefreshTime` on OHOS). |
+| `initiallyLaunchedFromHomeWidgetConfigure` / `finishHomeWidgetConfigure` | Returns `null` (Android-only). |
+| `registerInteractivityCallback` | Returns `false` (background Dart isolate callbacks are not supported on OHOS). |
+
+### 1. Track Active `formIds` in `FormExtensionAbility`
+
+Store added/removed `formId`s in the shared Preferences store `home_widget_data` under key `formIds` (JSON string array) so `HomeWidget.updateWidget()` knows which cards to refresh:
+
+```ts
+import { FormExtensionAbility, formBindingData, formInfo } from '@kit.FormKit';
+import { Want } from '@kit.AbilityKit';
+import dataPreferences from '@ohos.data.preferences';
+
+const STORE_NAME = 'home_widget_data';
+const FORM_IDS_KEY = 'formIds';
+
+export default class EntryFormAbility extends FormExtensionAbility {
+  onAddForm(want: Want): formBindingData.FormBindingData {
+    const formId = want.parameters?.[formInfo.FormParam.IDENTITY_KEY] as string | undefined;
+    if (formId) {
+      this.updateFormIds(formId, true);
+    }
+    return formBindingData.createFormBindingData({});
+  }
+
+  onRemoveForm(formId: string): void {
+    this.updateFormIds(formId, false);
+  }
+
+  private async updateFormIds(formId: string, add: boolean): Promise<void> {
+    await dataPreferences.removePreferencesFromCache(this.context, STORE_NAME);
+    const prefs = await dataPreferences.getPreferences(this.context, STORE_NAME);
+    const raw = (await prefs.get(FORM_IDS_KEY, '[]')) as string;
+    let ids: string[] = [];
+    try {
+      ids = JSON.parse(raw) as string[];
+    } catch (_) {
+      ids = [];
+    }
+    ids = add ? (ids.includes(formId) ? ids : [...ids, formId]) : ids.filter((id) => id !== formId);
+    await prefs.put(FORM_IDS_KEY, JSON.stringify(ids));
+    await prefs.flush();
+  }
+}
+```
+
+### 2. Forward Widget Deep Links in `EntryAbility`
+
+Wire `PendingDeepLinkBridge` from `home_widget` in `onCreate` and `onNewWant` so `HomeWidget.initiallyLaunchedFromHomeWidget()` and `HomeWidget.widgetClicked` receive router clicks from your service widget:
+
+```ts
+import { FlutterAbility } from '@ohos/flutter_ohos';
+import { AbilityConstant, Want } from '@kit.AbilityKit';
+import { PendingDeepLinkBridge } from 'home_widget';
+
+export default class EntryAbility extends FlutterAbility {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    super.onCreate(want, launchParam);
+    this.handleWidgetWant(want);
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    super.onNewWant(want, launchParam);
+    this.handleWidgetWant(want);
+  }
+
+  private handleWidgetWant(want: Want): void {
+    const params = want.parameters as Record<string, Object> | undefined;
+    const rawParams = params?.['params'];
+    if (typeof rawParams === 'string') {
+      try {
+        const parsed = JSON.parse(rawParams) as Record<string, string>;
+        if (parsed['uri']) {
+          PendingDeepLinkBridge.setPending(parsed['uri']);
+        }
+      } catch (_) {
+        // ignore malformed router payload
+      }
+    }
+  }
+}
+```
+
 ## Contributing
 
 Contributions are welcome!

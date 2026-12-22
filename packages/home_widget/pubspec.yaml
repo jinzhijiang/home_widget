@@ -45,3 +45,6 @@ flutter:
         pluginClass: HomeWidgetPlugin
       ios:
         pluginClass: HomeWidgetPlugin
+      ohos:
+        package: es.antonborri.home_widget
+        pluginClass: HomeWidgetPlugin

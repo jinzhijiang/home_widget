@@ -1,0 +1,9 @@
+{
+  "name": "home_widget",
+  "version": "1.0.0",
+  "description": "HomeWidget OHOS plugin for HarmonyOS service widgets (FormExtensionAbility).",
+  "main": "index.ets",
+  "author": "",
+  "license": "BSD-3-Clause",
+  "dependencies": {}
+}

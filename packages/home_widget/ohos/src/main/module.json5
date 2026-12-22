@@ -1,0 +1,11 @@
+{
+  "module": {
+    "name": "home_widget",
+    "type": "har",
+    "description": "HomeWidget OHOS plugin",
+    "deviceTypes": [
+      "phone",
+      "tablet"
+    ]
+  }
+}

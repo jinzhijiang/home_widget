@@ -5,5 +5,7 @@
   "main": "index.ets",
   "author": "",
   "license": "BSD-3-Clause",
-  "dependencies": {}
+  "dependencies": {
+    "@ohos/flutter_ohos": "file:libs/flutter.har"
+  }
 }

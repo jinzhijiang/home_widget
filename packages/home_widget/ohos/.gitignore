@@ -11,6 +11,7 @@
 **/.test
 **/BuildProfile.ets
 **/oh-package-lock.json5
+**.har
 /package.json
 /package-lock.json
 
